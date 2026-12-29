@@ -1,139 +1,747 @@
-# FOSSCell-Inductions
-For inductions
-# ESP32 Smart Induction Cooker
+``cpp
 
-## 1. Project Overview
+#include <WiFi.h>
 
-This project implements a phone‑controlled smart induction cooker simulation using the ESP32.
+#include <WebServer.h>
 
-The ESP32 Smart Induction Cooker uses Wi‑Fi and a web interface to control power, heating levels and daily schedules.
+#include <time.h>
 
-The ESP32 Smart Induction Cooker also demonstrates temperature control and safety mechanisms.
+// ==========================================
 
-## 2. Features
+// 1. WIFI CONFIGURATION
 
-- Wireless power ON/OFF
+// ==========================================
 
-- Five heating levels
+// 
 
-- Phone‑based web interface
+const char* ssid = "WIFI";
 
-- Daily automatic scheduling
+const char* password = "WIFI_PASSWORD";
 
-- Automatic temperature control
+WebServer server(80);
 
-- Maximum operating time
+// India Standard Time: UTC. 5 Hours 30 minutes
 
-- Overheating protection
+const long GMT_OFFSET = 19800;
 
-- Emergency. Fault reset
+const int DAYLIGHT_OFFSET = 0;
 
-## 3. Hardware Components
+// ==========================================
 
-- ESP32 DevKit V1
+// 2. GPIO CONFIGURATION
 
-- Seven LEDs
+// ==========================================
 
-- Seven 220‑ohm resistors
+const int powerLED = 18;
 
-- Breadboard
+const int heatLEDs[] = {19, 21, 22, 23, 25};
 
-- Jumper wires
+int faultLED = 26;
 
-- DS18B20 temperature sensor (
+// ==========================================
 
-- 4.7k‑ohm pull‑up resistor (optional)
+// 3. COOKER VARIABLES
 
-## 4. Software Requirements
+// ==========================================
 
-- Arduino IDE
+bool cookerOn =
 
-- ESP32 board package
+bool autoMode = false;
 
-- Wokwi simulator
+bool emergencyStopped = false;
 
-- Web browser
+int heatLevel = 0;
 
-## 5. Circuit Connections
+float temperature = 25.0;
 
-Power LED: GPIO 18
+const float MAX_TEMPERATURE = 95.0;
 
-Heating LEDs: GPIO 19, 21, 22, 23 and 25
+const unsigned long MAX_ON_TIME = 30UL * 60UL * 1000UL;
 
-Fault LED: GPIO 26
+long startTime = 0;
 
-Temperature sensor: GPIO 27
+unsigned long previousTempUpdate = 0;
 
-All LED cathodes connect to GND through their circuit connections.
+// ==========================================
 
-## 6. Working Principle
+// 4. DAILY SCHEDULE
 
-The ESP32 connects to a Wi‑Fi network. Starts an HTTP web server.
+// ==========================================
 
-The phone accesses the ESP32 through its IP address.
+bool scheduleEnabled = false;
 
-The web interface sends HTTP requests to control the induction cooker simulation.
+int scheduleHour = 7;
 
-The ESP32 processes the requests. Updates the LED outputs.
+int scheduleMinute = 0;
 
-An NTP server provides the time for daily scheduling.
+int lastTriggeredDay = -1;
 
-Temperature logic automatically changes the heating level.
+// ==========================================
 
-Safety logic shuts down the simulated induction cooker if the operating time or temperature exceeds the configured limits.
+// 5. POWER CONTROL
 
-## 7. How to Run
+// ==========================================
 
-1. Open smart_cooker.ino in Arduino IDE.
+void setHeatLevel(int level) {
 
-2. Enter your Wi‑Fi SSID and password.
+heatLevel = constrain(level, 0, 5);
 
-3. Select ESP32 Dev Module.
+for (int i = 0; i < 5; i++) {
 
-4. Upload the code to the ESP32.
+digitalWrite(heatLEDs[i],
 
-5. Open Serial Monitor at 115200 baud.
+cookerOn. & I < heatLevel ? Low);
 
-6. Find the displayed IP address.
+}
 
-7. Open that address in a phone browser.
+}
 
-8. Test the controls.
+void turnOffCooker() {
 
-## 8. Safety Features
+cookerOn = false;
 
-- Maximum ON time: 30 minutes.
+heatLevel = 0;
 
-- Overtemperature limit: 95 degrees C.
+digitalWrite(powerLED, LOW);
 
-- Emergency stop.
+setHeatLevel(0);
 
-- Fault reset after cooling.
+}
 
-## 9. Simulation
+void turnOnCooker() {
 
-The temperature is simulated in software for the prototype.
+if (emergencyStopped) return;
 
-LEDs represent smart induction cooker power and heating levels.
+cookerOn = true;
 
-The project does not connect to an induction cookers mains or internal circuitry.
+startTime = millis();
 
-## 10. Future Improvements
+digitalWrite(powerLED, HIGH);
 
-- Physical temperature sensor
+if (heatLevel == 0) {
 
-- schedules
+heatLevel = 1;
 
-- Multiple daily schedules
+}
 
-- Temperature graphs
+setHeatLevel(heatLevel);
 
-- User authentication
+}
 
-- Mobile application
+void emergencyStop() {
 
-- Advanced PID temperature control
+emergencyStopped = true;
 
-## 11.
+turnOffCooker();
 
-The ESP32 Smart Induction Cooker demonstrates how embedded systems, Wi‑Fi communication, real‑time scheduling and sensor‑based control can be combined to create an appliance simulation.
+digitalWrite(faultLED, HIGH);
+
+}
+
+// ==========================================
+
+// 6. TEMPERATURE SIMULATION
+
+// ==========================================
+
+// Simulates temperature increasing while heating.
+
+// Replace this function with DS18B20 readings
+
+// when installing the sensor.
+
+void updateTemperature() {
+
+if (millis(). PreviousTempUpdate < 1000) {
+
+return;
+
+}
+
+previousTempUpdate = millis();
+
+if (cookerOn) {
+
+temperature += heatLevel * 0.15;
+
+} else {
+
+temperature -= 0.05;
+
+}
+
+temperature = constrain(temperature, 20.0, 110.0);
+
+// temperature control
+
+if (autoMode && cookerOn) {
+
+if (temperature >= 90) {
+
+setHeatLevel(1);
+
+}
+
+else if (temperature >= 75) {
+
+setHeatLevel(2);
+
+}
+
+else if (temperature >= 50) {
+
+setHeatLevel(3);
+
+}
+
+else {
+
+setHeatLevel(5);
+
+}
+
+}
+
+// Overheating protection
+
+if (temperature >= MAX_TEMPERATURE) {
+
+emergencyStop();
+
+}
+
+}
+
+// ==========================================
+
+// 7. SAFETY SYSTEM
+
+// ==========================================
+
+void checkSafety() {
+
+if (cookerOn &&
+
+millis(). StartTime >= MAX_ON_TIME) {
+
+emergencyStop();
+
+}
+
+}
+
+// ==========================================
+
+// 8. DAILY SCHEDULER
+
+// ==========================================
+
+void checkSchedule() {
+
+if (!scheduleEnabled || emergencyStopped) {
+
+return;
+
+}
+
+struct tm timeInfo;
+
+if (!getLocalTime(&timeInfo, 10)) {
+
+return;
+
+}
+
+if (timeInfo.tm_hour == scheduleHour &&
+
+timeInfo.tm_min ==. &
+
+TimeInfo.tm_yday != lastTriggeredDay) {
+
+lastTriggeredDay = timeInfo.tm_yday;
+
+turnOnCooker();
+
+}
+
+}
+
+// ==========================================
+
+// 9. WEBPAGE
+
+// ==========================================
+
+const char webpage[] PROGMEM = R"rawliteral(
+
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Smart Cooker</title>
+
+<style>
+
+body {
+
+font-family: Arial;
+
+background: #101827;
+
+color:
+
+text-align: center;
+
+padding: 15px;
+
+}
+
+.card {
+
+background: #1e293b;
+
+padding: 20px;
+
+border-radius: 15px;
+
+margin: 12px auto;
+
+max-width: 420px;
+
+}
+
+button {
+
+padding: 13px;
+
+margin: 5px;
+
+border: none;
+
+border-radius: 8px;
+
+font-size: 16px;
+
+cursor: pointer;
+
+}
+
+.on { background: #16a34a; color: white; }
+
+.off { background: #dc2626; color: white; }
+
+.level { background: #2563eb; color: white; }
+
+.stop { background: #991b1b; color: }
+
+input {
+
+padding: 10px;
+
+margin: 5px;
+
+border-radius: 6px;
+
+max-width: 100px;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h2>SMART INDUCTION COOKER</h2>
+
+<div class="card">
+
+<h3>Power Control</h3>
+
+<button class="on" onclick="send('/on')">POWER ON</button>
+
+<button class="off" onclick="send('/off')">POWER OFF</button>
+
+</div>
+
+<div class="card">
+
+<h3>Heating Level</h3>
+
+<div id="levels">
+
+<button class="level" onclick="setLevel(1)">1</button>
+
+<button class="level" onclick="setLevel(2)">2</button>
+
+<button class="level" onclick="setLevel(3)">3</button>
+
+<button class="level" onclick="setLevel(4)">4</button>
+
+<button class="level" onclick="setLevel(5)">5</button>
+
+</div>
+
+</div>
+
+<div class="card">
+
+<h3>Automatic Temperature Mode</h3>
+
+<button class="on" onclick="send('/auto?enabled=1')">
+
+ENABLE
+
+</button>
+
+``
+
+<button class="off" onclick="send('/auto?enabled=0')">
+
+DISABLE
+
+</button>
+
+</div>
+
+<div class="card">
+
+<h3>Daily Schedule</h3>
+
+<input type="time" id="scheduleTime" value="07:00">
+
+<button class="on" onclick="schedule()">SET DAILY</button>
+
+<button class="off" onclick="send('/schedule?enabled=0')">
+
+CANCEL
+
+</button>
+
+</div>
+
+<div class="card">
+
+<h3>Live >
+
+<p id="status">Connecting...</p>
+
+</div>
+
+<div class="card">
+
+<h3>Emergency Stop</h3>
+
+<button class="stop" onclick="send('/stop')">
+
+EMERGENCY STOP
+
+</button>
+
+<button class="on" onclick="send('/reset')">
+
+RESET FAULT
+
+</button>
+
+</div>
+
+<script>
+
+function send(path) {
+
+fetch(path)
+
+.then(r => r.text())
+
+.then(t => console.log(t))
+
+.catch(e => console.log(e));
+
+}
+
+function setLevel(n) {
+
+send('/level?value=' + n);
+
+}
+
+function schedule() {
+
+let t = document.getElementById('scheduleTime').value;
+
+let parts = t.split(':');
+
+send('/schedule?hour='. Parts[0] +
+
+'&minute=' + parts[1] + '&enabled=1');
+
+}
+
+function refresh() {
+
+fetch('/status)
+
+.then(r => r.json())
+
+.then(s => {
+
+document.getElementById('status).innerHTML =
+
+'Power: '. S.on ? 'ON' : 'OFF') +
+
+'<br>Heat level:' + s.level +
+
+'<br>Temperature:' + s.temperature.toFixed(1) +
+
+' °C<br>Automatic mode: '. S.auto ? 'ON' : 'OFF') +
+
+'<br>Fault:' + (s.fault ? 'YES' : 'NO');
+
+})
+
+.catch(e => {
+
+document.getElementById('status).innerHTML =
+
+'Connection lost';
+
+});
+
+}
+
+setInterval(refresh, 1500);
+
+refresh();
+
+</script>
+
+</body>
+
+</html>
+
+)rawliteral";
+
+// ==========================================
+
+// 10. HTTP ROUTES
+
+// ==========================================
+
+void setupRoutes() {
+
+server.on("/", HTTP_GET, []() {
+
+server.send_P(200, "text/html", webpage);
+
+});
+
+server.on("/on", HTTP_GET, []() {
+
+turnOnCooker();
+
+server.send(200, "text/plain", "Cooker ON");
+
+});
+
+server.on("/off", HTTP_GET, []() {
+
+turnOffCooker();
+
+server.send(200, "text/plain", "Cooker OFF");
+
+});
+
+server.on("/level", HTTP_GET, []() {
+
+if (server.hasArg("value")) {
+
+int value = server.arg("value").toInt();
+
+if (value >= 1 && value <= 5) {
+
+if (!turnOnCooker();
+
+setHeatLevel(value);
+
+}
+
+}
+
+server.send(200, "text/plain", "Level updated");
+
+});
+
+server.on("/auto", HTTP_GET, []() {
+
+autoMode = server.arg("enabled") == "1";
+
+server.send(200, "text/plain", "Auto mode updated");
+
+});
+
+server.on("/schedule", HTTP_GET, []() {
+
+if (server.arg("enabled") == "0") {
+
+scheduleEnabled = false;
+
+}
+
+else if (server.hasArg("hour"). &
+
+Server.hasArg("minute")) {
+
+int h = server.arg("hour").toInt();
+
+int m = server.arg("minute").toInt();
+
+if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+
+= h;
+
+scheduleMinute = m;
+
+scheduleEnabled = true;
+
+lastTriggeredDay = -1;
+
+}
+
+}
+
+server.send(200, "text/plain", "Schedule updated");
+
+});
+
+server.on("/stop", HTTP_GET, []() {
+
+emergencyStop();
+
+server.send(200, "text/plain", "EMERGENCY STOP");
+
+});
+
+server.on("/reset", HTTP_GET, []() {
+
+if (temperature < MAX_TEMPERATURE &&
+
+!cookerOn) {
+
+emergencyStopped = false;
+
+digitalWrite(faultLED, LOW);
+
+}
+
+server.send(200, "text/plain", "Reset checked");
+
+});
+
+server.on("/status", HTTP_GET, []() {
+
+String json = "{";
+
+json += "\"on\":". String(cookeron ? "true" : "false");
+
+json += ",\"level\":" + String(heatLevel);
+
+json += ",\"temperature\":". String(temperature);
+
+json += ",\"auto\":" + String(autoMode ? "true" : "false");
+
+json += ",\"fault\":". String(emergencystopped ? "true" : "false");
+
+json += "}";
+
+server.send(200, "application/json", json);
+
+});
+
+}
+
+// ==========================================
+
+// 11. SETUP
+
+// ==========================================
+
+void setup() {
+
+Serial.begin(115200);
+
+pinMode(powerLED, OUTPUT);
+
+pinMode(faultLED, OUTPUT);
+
+for (int i = 0; i < 5; i++) {
+
+pinMode(heatLEDs[i], OUTPUT);
+
+}
+
+turnOffCooker();
+
+digitalWrite(faultLED, LOW);
+
+WiFi.begin(ssid, password);
+
+Serial.print("Connecting to Wi-Fi");
+
+while (WiFi.status() != WL_CONNECTED) {
+
+delay(500);
+
+Serial.print(".");
+
+}
+
+Serial.println("\nWi-Fi connected!");
+
+Serial.print("Open this address: http://");
+
+Serial.println(WiFi.localIP());
+
+configTime(
+
+GMT_OFFSET,
+
+DAYLIGHT_OFFSET,
+
+"pool.ntp.org",
+
+"time.google.com"
+
+);
+
+setupRoutes();
+
+server.begin();
+
+Serial.println("Smart Cooker Server Started");
+
+}
+
+// ==========================================
+
+// 12. MAIN LOOP
+
+// ==========================================
+
+void loop() {
+
+server.handleClient();
+
+updateTemperature();
+
+checkSafety();
+
+checkSchedule();
+
+delay(5);
+
+}
